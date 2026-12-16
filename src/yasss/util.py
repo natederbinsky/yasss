@@ -3,6 +3,7 @@ Utility functions for a template
 """
 
 import base64
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -32,6 +33,22 @@ def code(
     )
 
 
+_ATTR_NAME = re.compile(r"[^\s\"'>/=\x00-\x1f\x7f]+")
+"""valid HTML attribute name (no whitespace, quotes, >, /, =, or controls)"""
+
+
+def _attrs(attrs: Mapping[str, str]) -> Markup:
+    """Attributes as markup (each preceded by a space), values escaped."""
+
+    for name in attrs:
+        if not _ATTR_NAME.fullmatch(name):
+            raise ValueError(f"Invalid attribute name: {name!r}")
+
+    return Markup("").join(
+        Markup(' {}="{}"').format(Markup(name), value) for name, value in attrs.items()
+    )
+
+
 def inline_img(
     img_type: str,
     b64_data: bytes | None = None,
@@ -41,7 +58,7 @@ def inline_img(
     """Creates an image tag for inline representation.
 
     Requires its type (e.g., png, gif), either base64 data or file name,
-    and optional attributes
+    and optional attributes (values are escaped; invalid names raise ValueError)
     """
 
     if attrs is None:
@@ -56,12 +73,8 @@ def inline_img(
 
     assert b64_data is not None
 
-    attr_str: str = (
-        "" if not attrs else (" ".join([f'{k}="{v}"' for k, v in attrs.items()]) + " ")
-    )
-
-    return Markup(
-        f'<img src="data:image/{img_type};base64, {b64_data.decode("ascii")}" {attr_str}/>'
+    return Markup('<img src="data:image/{};base64,{}"{} />').format(
+        img_type, b64_data.decode("ascii"), _attrs(attrs)
     )
 
 
@@ -72,12 +85,15 @@ def link(
 
     Provides for the ability to override the link text,
     title, and whether it's in a new window.
+
+    All values are escaped; to use markup as the text, supply
+    it as Markup (e.g., the result of another util function).
     """
 
-    target_str: str = ' target="_blank"' if new_window else ""
+    target_str = Markup(' target="_blank"') if new_window else ""
 
-    return Markup(
-        f'<a href="{url}"{target_str} title="{title}">{text if text else url}</a>'
+    return Markup('<a href="{}"{} title="{}">{}</a>').format(
+        url, target_str, title, text if text else url
     )
 
 
@@ -90,12 +106,17 @@ def email(address: str, text: str | None = None, title: str = "") -> Markup:
 
 
 def lst(items: Iterable[str], ordered: bool) -> Markup:
-    """Creates a list of items, ordered or not."""
+    """Creates a list of items, ordered or not.
 
-    sep: str = "ol" if ordered else "ul"
-    contents: str = "".join(f"<li>{el}</li>" for el in items)
+    Items are escaped; to include markup in an item, supply
+    it as Markup (e.g., the result of another util function,
+    or Markup(...)/Markup.format for a combination).
+    """
 
-    return Markup(f"<{sep}>{contents}</{sep}>")
+    sep = Markup("ol" if ordered else "ul")
+    contents = Markup("").join(Markup("<li>{}</li>").format(el) for el in items)
+
+    return Markup("<{}>{}</{}>").format(sep, contents, sep)
 
 
 def ulist(*items: str) -> Markup:

@@ -1,0 +1,12 @@
+{% extends "templ/page.jinja" %}
+
+{% block title %}Subdirectory Page{% endblock %}
+
+{% block head %}
+    {{ data.favicon.head_for("../") }}
+{% endblock %}
+
+{% block content %}
+    <h1>Subdirectory Page</h1>
+    <p><a href="../index.html">Back</a></p>
+{% endblock %}

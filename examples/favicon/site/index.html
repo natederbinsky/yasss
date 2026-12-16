@@ -1,0 +1,13 @@
+{% extends "templ/page.jinja" %}
+
+{% block title %}Favicon Demo{% endblock %}
+
+{% block head %}
+    {{ data.favicon.head }}
+{% endblock %}
+
+{% block content %}
+    <h1>Favicon Demo</h1>
+    <p><img src="{{ data.favicon.url('apple-touch-icon') }}" alt="apple touch icon"></p>
+    <p><a href="sub/page.html">A page in a subdirectory</a></p>
+{% endblock %}

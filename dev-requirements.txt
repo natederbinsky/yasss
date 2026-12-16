@@ -4,6 +4,7 @@ ruff==0.17.6
 black==26.10.1
 validate-pyproject==0.27
 packaging==26.4
+coverage==7.18.0
 
 # adding yasss
--e .[typing]
+-e .[typing,favicon]
