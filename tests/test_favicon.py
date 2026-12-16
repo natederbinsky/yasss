@@ -157,8 +157,65 @@ class TestValidation(TempDirTestCase):
 
     def test_svg_roots(self) -> None:
         """Namespaced or plain <svg> roots are accepted."""
-        favicon.favicons("<svg/>", name="X")
-        favicon.favicons('<svg xmlns="http://www.w3.org/2000/svg"/>', name="X")
+        favicon.favicons('<svg viewBox="0 0 1 1"/>', name="X")
+        favicon.favicons(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', name="X"
+        )
+
+    def test_needs_coordinates(self) -> None:
+        """Without a viewBox, width/height must be (unitless or px) pixels."""
+        for root in ("<svg/>", '<svg width="1in" height="1in"/>', '<svg width="9"/>'):
+            with (
+                self.subTest(root=root),
+                self.assertRaisesRegex(ValueError, "viewBox"),
+            ):
+                favicon.favicons(root, name="X")
+
+
+class TestSizes(TempDirTestCase):
+    """Root width/height (units, missing viewBox) when rasterizing."""
+
+    RECT = '<rect width="10" height="10" fill="#ff0000"/></svg>'
+
+    def center(self, svg: str) -> tuple[int, int, int, int]:
+        """Center pixel of the rendered 192px icon."""
+        fav = favicon.favicons(svg, name="X")
+        return png_pixel(produce(fav, FaviconFile.PNG_192), 96, 96)
+
+    def test_units_with_viewbox(self) -> None:
+        """Sizes in units (e.g., inches) render (and icon.svg is unchanged)."""
+        svg = (
+            '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" '
+            'width="4in" height=\'4in\' viewBox="0 0 10 10">' + self.RECT
+        )
+        self.assertEqual(self.center(svg), RED)
+        fav = favicon.favicons(svg, name="X")
+        self.assertEqual(produce(fav, FaviconFile.SVG), svg.encode())
+
+    def test_pixels_without_viewbox(self) -> None:
+        """Pixel sizes (unitless or px) stand in for a viewBox."""
+        for size in ('width="10" height="10"', 'width="10px" height=" 10.0 px "'):
+            with self.subTest(size=size):
+                svg = f'<svg xmlns="http://www.w3.org/2000/svg" {size}>' + self.RECT
+                self.assertEqual(self.center(svg), RED)
+
+    def test_only_root_size_removed(self) -> None:
+        """Other width-like attributes (and elements) are left alone."""
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="4in" '
+            'stroke-width="3" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+        )
+        self.assertEqual(
+            favicon._raster_source(svg),  # pylint: disable=protected-access
+            '<svg xmlns="http://www.w3.org/2000/svg" stroke-width="3" '
+            'viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+        )
+
+    def test_unrenderable_raises(self) -> None:
+        """A source the renderer rejects raises, rather than rendering blank."""
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4in" height="4in"/>'
+        with self.assertRaisesRegex(ValueError, "could not be rendered"):
+            favicon._render_png(svg, 16)  # pylint: disable=protected-access
 
     def test_bad_svg(self) -> None:
         """Invalid XML, or a root other than <svg>, is rejected."""

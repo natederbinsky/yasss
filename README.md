@@ -46,6 +46,7 @@ data["favicon"] = fav
 Then in a page head: `{{ data.favicon.head }}` (or just `{{ data.favicon }}`).
 
 - `favicons(svg_text, ...)` is the same, given SVG markup instead of a file.
+- The SVG needs a `viewBox` (or `width`/`height` in pixels); its own `width`/`height` (e.g., `4in`) are ignored when rendering icons.
 - Files generated (within `directory`): `favicon.ico` (16/32/48px), `icon.svg`, `apple-touch-icon.png` (180px), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `manifest.webmanifest`.
 - `fav.paths` maps each `favicon.FaviconFile` (or its string value, e.g., `"apple-touch-icon"`) to its path; `fav.url(kind)` gives its URL.
 - URLs in `head` are relative to the page by default (suiting pages at the site root); supply `url_prefix="/"` for root-relative URLs, or use `fav.head_for("../")` in pages within subdirectories.

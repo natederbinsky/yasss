@@ -18,6 +18,7 @@ and then, in a Jinja page head: `{{ data.favicon.head }}`
 
 import base64
 import json
+import re
 import struct
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -145,7 +146,20 @@ class Favicons:
         return self.head
 
 
-def _validate_svg(svg: str) -> None:
+_ROOT_TAG = re.compile(r"<svg\b[^>]*>")
+_SIZE_ATTR = re.compile(r"""\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*')""")
+_PIXELS = re.compile(r"\s*([0-9]*\.?[0-9]+)\s*(?:px)?\s*")
+
+
+def _raster_source(svg: str) -> str:
+    """Validates the SVG, returning a version normalized for rasterizing.
+
+    Rendering scales the source by its viewBox, so the root's
+    width/height are removed (their units, e.g., "4in", are
+    not reliably supported by the renderer). Without a viewBox,
+    one is made from pixel width/height; otherwise ValueError.
+    """
+
     try:
         root = ElementTree.fromstring(svg)
     except ElementTree.ParseError as e:
@@ -153,6 +167,23 @@ def _validate_svg(svg: str) -> None:
 
     if root.tag.rsplit("}", 1)[-1] != "svg":
         raise ValueError(f"Favicon source root element is not <svg>: {root.tag}")
+
+    view_box = root.get("viewBox")
+    if view_box is None:
+        dims = [_PIXELS.fullmatch(root.get(a, "")) for a in ("width", "height")]
+        if dims[0] is None or dims[1] is None:
+            raise ValueError(
+                "Favicon source needs a viewBox (or width/height in pixels)"
+            )
+        view_box = f"0 0 {dims[0][1]} {dims[1][1]}"
+
+    match = _ROOT_TAG.search(svg)
+    assert match is not None  # parsed above, so the root tag exists
+    tag = _SIZE_ATTR.sub("", match[0])
+    if root.get("viewBox") is None:
+        tag = f'<svg viewBox="{view_box}"' + tag[len("<svg") :]
+
+    return svg[: match.start()] + tag + svg[match.end() :]
 
 
 def _render_png(
@@ -172,6 +203,13 @@ def _render_png(
         raise ImportError(
             "Rendering favicons requires resvg-py: pip install nate-yasss[favicon]"
         ) from e
+
+    # the source is embedded as an image below, which renders as blank
+    # (rather than failing) if it can't be rendered; so check directly
+    try:
+        svg_to_bytes(svg_string=svg, width=16, height=16)
+    except ValueError as e:
+        raise ValueError(f"Favicon source could not be rendered: {e}") from e
 
     inset = size * padding
     inner = size - 2 * inset
@@ -228,7 +266,8 @@ def favicons(
 ) -> Favicons:
     """Creates a favicon set from SVG source text.
 
-    - svg: the SVG markup (validated now; rendered at build time)
+    - svg: the SVG markup (validated now; rendered at build time); needs a
+      viewBox, or width/height in pixels (icon.svg is this text, as-is)
     - name/short_name: for the web manifest
     - directory: where (relative to the destination) to put the files
     - url_prefix: prepended to URLs in head markup (default "" = relative to
@@ -245,7 +284,7 @@ def favicons(
       roughly circular logo within Android's safe zone)
     """
 
-    _validate_svg(svg)
+    raster = _raster_source(svg)
 
     theme: str | ThemeColors | None
     if isinstance(theme_color, tuple):
@@ -295,15 +334,15 @@ def favicons(
         return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 
     producers: dict[FaviconFile, Producer] = {
-        FaviconFile.ICO: lambda: _ico({s: _render_png(svg, s) for s in _ICO_SIZES}),
+        FaviconFile.ICO: lambda: _ico({s: _render_png(raster, s) for s in _ICO_SIZES}),
         FaviconFile.SVG: lambda: svg,
         FaviconFile.APPLE_TOUCH: lambda: _render_png(
-            svg, 180, apple_touch_padding, background_color
+            raster, 180, apple_touch_padding, background_color
         ),
-        FaviconFile.PNG_192: lambda: _render_png(svg, 192),
-        FaviconFile.PNG_512: lambda: _render_png(svg, 512),
+        FaviconFile.PNG_192: lambda: _render_png(raster, 192),
+        FaviconFile.PNG_512: lambda: _render_png(raster, 512),
         FaviconFile.MASKABLE_512: lambda: _render_png(
-            svg, 512, maskable_padding, background_color
+            raster, 512, maskable_padding, background_color
         ),
         FaviconFile.MANIFEST: manifest,
     }
