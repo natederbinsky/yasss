@@ -1,24 +1,32 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools >= 84.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "nate-yasss"
-version = "0.1.0"
+version = "0.2.0"
 description = "Yet Another Static Site System"
 readme = "README.md"
-requires-python = ">=3.8"
-license = { text = "MIT" }
+requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Nate Derbinsky", email = "nate.derbinsky@gmail.com" }
 ]
 urls = { Homepage = "https://derbinsky.info", Repository = "https://github.com/natederbinsky/yasss" }
 dependencies = [
-    "Jinja2 ~= 3.0.1",
+    "Jinja2 ~= 3.1.6",
     "jinja2-highlight ~= 0.6.1",
-    "Pygments ~= 2.9.0",
-    "typing_extensions ~= 3.10.0.0",
+    "Pygments ~= 2.21.0",
+]
+
+[project.optional-dependencies]
+typing = [
+    "types-Pygments ~= 2.21.0.20261122",
 ]
 
 [tool.setuptools.packages.find]
-include = ["yasss"]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"yasss" = ["py.typed"]
